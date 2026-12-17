@@ -169,7 +169,8 @@ if __name__ == "__main__":
 
     # Assemble feature extractor explicitly
     num_dim = 11 if not blind else 13
-    feature_extractor = RoverFeaturesExtractor(num_dim=num_dim) if not blind else BlindRoverFeaturesExtractor(num_dim=num_dim)
+    in_channels = 4 if vision_mode in ["depth", "depthmap"] else 12
+    feature_extractor = RoverFeaturesExtractor(num_dim=num_dim, in_channels=in_channels) if not blind else BlindRoverFeaturesExtractor(num_dim=num_dim)
 
     # Networks
     actor = make_actor(feature_extractor=feature_extractor, blind=blind, action_spec=action_spec).to(device)

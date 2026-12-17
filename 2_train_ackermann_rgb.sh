@@ -1,5 +1,6 @@
 #!/bin/bash
 # Script 2: RGB CAMERA + ACKERMANN (2-value control) + PPO
+export MUJOCO_GL="egl"
 
 .venv/bin/python train_ppo.py \
     --workers 10 \

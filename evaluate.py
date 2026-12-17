@@ -150,7 +150,12 @@ print(
 )
 
 # --- Load Actor Model ---
-actor = make_actor(blind=is_blind, action_dim=model_action_dim)
+num_dim = 11 if not is_blind else 13
+in_channels = 4 if vision_mode in ["depth", "depthmap"] else 12
+feature_extractor = RoverFeaturesExtractor(num_dim=num_dim, in_channels=in_channels) if not is_blind else BlindRoverFeaturesExtractor(num_dim=num_dim)
+
+# --- Load Actor Model ---
+actor = make_actor(feature_extractor=feature_extractor, blind=is_blind, action_dim=model_action_dim)
 actor.load_state_dict(actor_sd)
 actor.eval()
 
@@ -168,7 +173,6 @@ env = RoverEnv(
     vision_mode=vision_mode,
     terrain_mode=args.terrain,
     reward_mode=args.reward_mode,
-    device="cpu",
 )
 total_rewards = []
 

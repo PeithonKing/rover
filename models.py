@@ -107,24 +107,27 @@ class CameraCNN(nn.Module):
         self.post_mlp = MLP2(input_dim=64, hidden_dim=32, output_dim=out_dim)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        unbatched = False
-        if x.dim() == 3:
-            unbatched = True
+        orig_shape = x.shape[:-3]
+        if len(orig_shape) == 0:
             x = x.unsqueeze(0)
+            orig_shape = torch.Size([1])
+            
+        x = x.view(-1, *x.shape[-3:])
         x_float = x.float()
         if x.dtype == torch.uint8:
             x_float = x_float / 255.0
+            
         h = self.conv1(x_float)
         h = self.conv2(h)
         h = self.conv3(h)
         h = self.conv4(h)
         h = self.conv5(h)
         h = self.conv6(h)
+        
         flat = torch.flatten(h, start_dim=-3)
         out = self.post_mlp(flat)
-        if unbatched:
-            out = out.squeeze(0)
-        return out
+        
+        return out.view(*orig_shape, -1)
 
 
 class RoverFeaturesExtractor(nn.Module):
@@ -135,9 +138,10 @@ class RoverFeaturesExtractor(nn.Module):
         observation_space: Optional[Any] = None,
         num_dim: int = 13,
         out_dim: int = 64,
+        in_channels: int = 12,
     ) -> None:
         super().__init__()
-        self.cnn = CameraCNN(in_channels=12, out_dim=32)
+        self.cnn = CameraCNN(in_channels=in_channels, out_dim=32)
         self.numeric_mlp = NumericMLP(input_dim=num_dim, hidden_dim=16, output_dim=32)
         self.out_dim = out_dim
 
@@ -222,7 +226,9 @@ class BaseTorchRLNet(nn.Module):
             first = args[0]
             if isinstance(first, (dict, TensorDictBase)):
                 extract_from_mapping(first)
-            elif isinstance(first, torch.Tensor) and first.shape[-1] == getattr(self.fe, "out_dim", 64):
+            # If the first tensor matches the exact feature output dimension AND is <= 3D, it might be pre-extracted feats.
+            # But we must be careful not to catch 64-width images.
+            elif isinstance(first, torch.Tensor) and first.dim() <= 3 and first.shape[-1] == getattr(self.fe, "out_dim", 64) and not (first.dim() >= 4):
                 feats = first
                 if len(args) > 1:
                     action = args[1]
@@ -231,14 +237,13 @@ class BaseTorchRLNet(nn.Module):
                 if len(args) > 1:
                     action = args[1]
             else:
-                if len(args) >= 2 and isinstance(args[1], torch.Tensor) and args[1].shape[-1] == 13:
+                # If not blind, args[0] is cameras, args[1] is numeric.
+                if len(args) >= 2:
                     feats = self.fe(first, args[1])
                     if len(args) > 2:
                         action = args[2]
                 else:
                     feats = self.fe(first)
-                    if len(args) > 1:
-                        action = args[1]
         else:
             if "features" in kwargs:
                 feats = kwargs["features"]
